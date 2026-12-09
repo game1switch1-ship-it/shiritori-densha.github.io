@@ -1279,137 +1279,104 @@ void main(){vP=aP;vN=aN;vC=aC;gl_Position=uVP*vec4(aP,1.);}`;
 const FS_MAIN=PREC+NOISE+`
 varying vec3 vP;varying vec3 vN;varying vec4 vC;
 uniform vec3 uCam,uSun,uSunCol,uAmbS,uAmbG,uFog,uHor,uZen;uniform float uFogD,uTime,uCov,uLit,uBlink,uWind,uGo;
-float cloudAt(vec3 P){vec2 q=P.xz+uSun.xz*(1500.-P.y)/max(uSun.y,.08);q.x+=uWind;float c=fbm3(q*.0007);return smoothstep(uCov,uCov+.25,c);}
+/* フラットデザイン：ノイズや しつかんは つかわず、ベタぬり と 2〜3だんの かげ だけ */
 void main(){
   vec3 N=normalize(vN);vec3 V=uCam-vP;float dist=length(V);V/=dist;
   if(dot(N,V)<0.)N=-N;
   vec3 col=vC.rgb;float m=vC.a;
-  float det=1.-smoothstep(250.,1400.,dist);
-  vec2 wp=mod(vP.xz,4096.);
+  float det=1.-smoothstep(200.,900.,dist);
   float unlit=0.,leaf=0.;
-  if(m<.5){}
-  else if(m<1.5){ /* くさ・じめん */
-    float k=fbm3(wp*.21)*.6+n2(wp*1.7)*.4;col*=mix(1.,.78+.42*k,det);
-    col=mix(col,col*vec3(1.08,1.04,.86),det*smoothstep(.55,.8,fbm3(wp*.035)));}
-  else if(m<2.5){ /* みず */
-    float w=n2(vec2(vP.x*.35+uTime*.5,vP.z*1.6))*.5+n2(vec2(vP.x*1.3-uTime*.8,vP.z*4.5))*.5;
-    float fr=.55+.4*pow(1.-abs(V.y),3.);
-    vec3 refl=mix(uHor,uZen,clamp(V.y*1.5,0.,1.)*.4);
-    col=mix(col,refl*(.92+.16*w*det),fr);
-    float g=pow(max(dot(reflect(-V,vec3(0.,1.,0.)),uSun),0.),120.)*(.5+w);col+=uSunCol*g*.8;unlit=.85;}
-  else if(m<3.5){ /* ビルの まど */
+  if(m<1.5){}
+  else if(m<2.5){ /* みず：ベタの あお に しろい なみせん */
+    float wv=step(.9,fract(vP.z*.18+sin(vP.x*.07+uTime*.5)*.35))*det;
+    col=mix(col*1.25+vec3(.05,.08,.1),vec3(.93,.97,1.),wv*.75);unlit=.7;}
+  else if(m<3.5){ /* まど：きちんと ならんだ しかく */
     if(N.y<.5){vec2 q=abs(N.z)>.5?vec2(vP.x,vP.y):vec2(vP.z,vP.y);vec2 cell=q/vec2(2.4,3.3);vec2 c=fract(cell);
-      float win=step(.16,c.x)*step(c.x,.84)*step(.3,c.y)*step(c.y,.86);float r=h2(floor(cell)+floor(vP.xz*.07));
-      vec3 wc=mix(vec3(.22,.29,.36),mix(uHor,uZen,.5)*.85,.35+.35*r);
-      if(uLit>.5&&r>.45)wc=vec3(1.,.86,.55)*(.8+.4*r);
-      col=mix(col,wc,win*det*.9+win*(1.-det)*.35);}}
-  else if(m<4.5){ /* はたけの うね（x むき） */
-    float r=fract(vP.z*.85);float row=smoothstep(.2,.45,r)*smoothstep(.95,.7,r);
-    col=mix(mix(col,vec3(.42,.32,.23),.65),col,mix(.6,row,det));}
-  else if(m<5.5){ /* たんぼ */
-    float r=fract(vP.z*2.2+n2(wp*.3)*.3);float row=smoothstep(.25,.5,r)*smoothstep(.85,.6,r);
-    col=mix(col*.86,col*1.05,mix(.5,row,det))*(.9+.2*fbm3(wp*.4));}
-  else if(m<6.5){ /* かわら やね */
-    col*=.86+.14*step(.5,fract((vP.x+vP.z)*2.6))*det;}
+      float win=step(.2,c.x)*step(c.x,.8)*step(.3,c.y)*step(c.y,.82);
+      vec3 wc=vec3(.55,.72,.86);
+      if(uLit>.5&&h2(floor(cell)+floor(vP.xz*.07))>.4)wc=vec3(1.,.85,.5);
+      col=mix(col,wc,win*mix(.5,1.,det));}}
+  else if(m<4.5){ /* はたけの うね：2しょくの しま */
+    col=mix(col*.8,col,step(.5,fract(vP.z*.85))*det+(1.-det)*.5);}
+  else if(m<5.5){ /* たんぼ：うすい しま */
+    col=mix(col*.9,col,step(.45,fract(vP.z*1.2))*det+(1.-det)*.5);}
+  else if(m<6.5){}
   else if(m<7.5){unlit=1.;}
-  else if(m<8.5){ /* とおくの はたけ モザイク */
+  else if(m<8.5){ /* とおくの はたけ：ベタの パッチワーク */
     vec2 cell=floor(vec2(vP.x/46.,vP.z/30.)+vec2(0.,floor(vP.x/46.)*.37));float r=h2(cell);
-    col*=.8+.35*r;col=mix(col,col*vec3(1.15,1.05,.7),step(.82,r));col=mix(col,col*vec3(.75,.9,.75),step(r,.12));}
-  else if(m<9.5){ /* アスファルト */
-    col*=.9+.14*n2(wp*3.)*det;}
-  else if(m<10.5){ /* ふみきりの ランプ */
-    col=mix(col*.25,col*1.4,uBlink);unlit=1.;}
-  else if(m<11.5){ /* じゃり */
-    col*=.8+.3*n2(wp*6.)*det+.1*n2(wp*1.3);}
-  else if(m<12.5){ /* よる・ゆうがた ひかる ライト */
-    col=mix(col*.6,col*1.3,uLit);unlit=uLit;}
-  else if(m<13.5){col=mix(col*.25,col*1.4,1.-uBlink);unlit=1.;}
-  else if(m<15.5&&m>14.5){ /* は・はな：ふちは ぎざぎざに すける、なかは こまかい かたまり */
-    vec3 q=mod(vP,512.)*1.6;
-    float a=n2(q.xz+q.y*1.7)*.5+n2(q.xy*1.3-q.z)*.5;
-    float b=n2(q.zy*3.4+q.x*2.)*.55+n2(q.xz*5.1+q.y*1.3)*.45;
-    float rim=1.-abs(dot(N,V));
-    float e=n2(q.xy*2.6+q.z*1.9)*.5+n2(q.zy*5.3-q.x)*.5;
-    if(det>.2&&rim>.42&&e<(rim-.42)*2.4)discard;
-    if(det>.5&&b<.16)discard;
-    float k=a*.55+b*.45;
-    N=normalize(N+(vec3(n2(q.xy*2.4),n2(q.yz*2.4),n2(q.zx*2.4))-.5)*1.1*det);
-    col*=mix(.96,.8+.32*k,det);
-    col=mix(col,min(col*1.12+vec3(.06),vec3(1.)),smoothstep(.58,.8,b)*det*.75);
-    leaf=1.;}
-  else if(m<18.5&&m>17.5){ /* てんじょう ブロック（ぽつぽつ） */
-    vec2 c=fract(vP.xz/.06);float dt=1.-smoothstep(.18,.32,length(c-.5));col=mix(col*.88,col*1.08,dt*det);}
-  else if(m<19.5&&m>18.5){ /* ホームの タイル */
-    vec2 c=fract(vP.xz/vec2(.6,.6));float j=step(.04,c.x)*step(.04,c.y);col*=mix(1.,.82+.18*j,det)*(.94+.08*n2(wp*2.));}
-  else if(m<17.5&&m>16.5){ /* しゅっぱつ はんのう ひょうしき */
-    col=mix(vec3(.25),vec3(1.6),uGo);unlit=1.;}
-  else if(m<16.5&&m>15.5){ /* じめんの はなびら */
-    float k=n2(wp*1.7)*.6+n2(wp*6.1)*.4;if(k<.6)discard;col*=.95+.08*n2(wp*14.);}
-  else if(m<14.5){ /* まくらぎ と じゃり */
-    float k=fract(vP.x/.62+.5);float sl=step(k,.4);vec3 bal=vec3(.56,.545,.52)*(.8+.3*n2(wp*6.));
-    col=mix(bal,col*(.92+.1*n2(wp*vec2(9.,1.))),sl*mix(.85,1.,det));}
-  float dif=leaf>.5?clamp(dot(N,uSun)*.62+.38,0.,1.):max(dot(N,uSun),0.);
-  float sh=1.;if(N.y>.3)sh=1.-cloudAt(vP)*.5;
-  vec3 amb=mix(uAmbG,uAmbS,leaf>.5?.78+.22*N.y:.5+.5*N.y);
-  vec3 lit=col*(amb*(.9+leaf*.4)+uSunCol*dif*sh*(.78-leaf*.14));
+    col*=r<.33?.92:(r<.66?1.:1.06);}
+  else if(m<9.5){}
+  else if(m<10.5){col=mix(col*.3,col*1.3,uBlink);unlit=1.;}
+  else if(m<11.5){}
+  else if(m<12.5){col=mix(col*.7,col*1.25,uLit);unlit=uLit;}
+  else if(m<13.5){col=mix(col*.3,col*1.3,1.-uBlink);unlit=1.;}
+  else if(m<14.5){ /* まくらぎ：しまもよう */
+    float sl=step(fract(vP.x/.62+.5),.4);col=mix(vec3(.62,.6,.57),col,sl*mix(.6,1.,det));}
+  else if(m<15.5){leaf=1.;}
+  else if(m<16.5){unlit=.2;}
+  else if(m<17.5){col=mix(vec3(.25),vec3(1.6),uGo);unlit=1.;}
+  else if(m<18.5){}
+  else if(m<19.5){col*=mix(1.,.93+.07*step(.06,fract(vP.x/.6))*step(.06,fract(vP.z/.6)),det);}
+  /* かげは 3だん：うえの めん・ひなた・ひかげ（は は 2だん） */
+  float d=dot(N,uSun),l;
+  if(leaf>.5)l=d>-.15?1.:.84;
+  else if(N.y>.6)l=1.;
+  else l=d>.05?.93:.8;
+  vec3 tint=normalize(uSunCol)*1.732;
+  vec3 lit=col*l*mix(vec3(1.),tint,.35);
   lit=mix(lit,col,unlit);
-  if(leaf>.5)lit+=col*uSunCol*pow(max(dot(-V,uSun),0.),4.)*.35;  /* ひかりが すける */
+  /* とおくは そらの いろに なじむ（だんかいは つけず やわらかく） */
   float hf=exp(-max((vP.y+uCam.y)*.5,0.)/380.);
-  float f=1.-exp(-dist*uFogD*hf);f=clamp(f*f*(3.-2.*f)*1.08,0.,1.);
-  vec3 fogc=mix(uFog,uSunCol*.9+uFog*.3,pow(max(dot(-V,uSun),0.),8.)*.35);
-  gl_FragColor=vec4(mix(lit,fogc,f),1.);
+  float f=1.-exp(-dist*uFogD*hf*.85);f=clamp(f,0.,1.);
+  gl_FragColor=vec4(mix(lit,uFog,f),1.);
 }`;
 const VS_SKY=`attribute vec2 aP;varying vec2 vUv;void main(){vUv=aP;gl_Position=vec4(aP,.9999,1.);}`;
 const FS_SKY=PREC+NOISE+`
 varying vec2 vUv;
 uniform vec3 uR,uU,uF,uZen,uHor,uFog,uSun,uSunCol;uniform float uTan,uAsp,uTime,uCamX,uCamY,uCov,uCumulo,uEve,uWind;
 uniform vec4 uM1;uniform vec4 uM2;uniform vec4 uM3;
-/* uM1: ふじさん（ほうい・たかさ・はば・ゆきの さかい） uM2: やまなみ（ほうい・はば・たかさ・たね） uM3: つくばさん */
 float n1(float x){return n2(vec2(x,.37));}
+/* そら も フラット：グラデーション・ベタの くも・ベタの やま */
 void main(){
   vec3 d=normalize(uF+vUv.x*uTan*uAsp*uR+vUv.y*uTan*uU);
   float el=d.y;float az=atan(d.x,d.z);
   float e=max(el,0.);
-  vec3 col=mix(uHor,uZen,pow(smoothstep(0.,.55,e),.7));
+  vec3 col=mix(uHor,uZen,smoothstep(0.,.5,e));
+  /* たいよう（ゆうがた だけ みえる）：まるい ベタ */
   float s=max(dot(d,uSun),0.);
-  col+=uSunCol*(pow(s,5.)*.25*uEve+pow(s,40.)*.25+smoothstep(.9993,.9997,s)*1.6*uEve);
-  /* くも（せかいざひょうで うごく） */
+  col=mix(col,mix(uHor,vec3(1.,.95,.8),.7),step(.9986,s)*uEve);
+  col=mix(col,mix(col,vec3(1.,.9,.7),.25),step(.995,s)*uEve);
+  /* くも：ふちの はっきりした しろい かたち と うすい かげ */
   if(el>.003){float t=(1500.-uCamY)/el;vec2 p=vec2(uCamX,0.)+d.xz*t;p.x+=uWind;
-    float c=fbm4(p*.0007);float cv=smoothstep(uCov,uCov+.25,c);
-    float th=fbm3(p*.0016+3.)*.6+c*.5;
-    vec3 cl=mix(mix(uHor,vec3(.62,.66,.74),.5),vec3(1.)*mix(vec3(1.),uSunCol,.35),smoothstep(.35,.85,th));
-    cl=mix(cl,uSunCol*1.1,uEve*.35*smoothstep(.4,.9,th));
-    col=mix(col,cl,cv*smoothstep(.0,.1,el)*.95);}
+    float c=fbm3(p*.0007);float cv=smoothstep(uCov+.06,uCov+.075,c);
+    float sh=smoothstep(uCov+.1,uCov+.115,fbm3(p*.0007+vec2(0.,-.18)));
+    vec3 cl=mix(mix(vec3(.86,.9,.97),uHor,.3),vec3(1.),sh);
+    cl=mix(cl,mix(cl,vec3(1.,.82,.66),.5),uEve);
+    col=mix(col,cl,cv*smoothstep(0.,.06,el));}
   /* にゅうどうぐも（なつ） */
   if(uCumulo>.5){float b=az*3.1;float hgt=.13*smoothstep(.35,.75,n1(b*.9+3.))*(.6+.4*n1(b*4.+1.));
-    float edge=hgt+.012*(n1(b*18.)-.5)+.008*(n1(b*40.)-.5);
-    if(el<edge&&el>.004){float k=clamp(el/max(hgt,.001),0.,1.);
-      vec3 cb=mix(vec3(.78,.8,.86),vec3(1.,1.,.99),smoothstep(.0,.6,k)*(.7+.3*n1(b*25.+el*90.)));
-      col=mix(col,mix(cb,uHor,.18),smoothstep(.004,.02,el));}}
-  /* とおくの やまなみ */
+    float edge=hgt+.012*(n1(b*18.)-.5);
+    if(el<edge&&el>.004){float k=clamp(el/max(hgt,.001),0.,1.);col=k>.35?vec3(1.):mix(vec3(.88,.91,.96),uHor,.2);}}
+  /* とおくの やまなみ：ベタ 1しょく */
   float rd=abs(az-uM2.x);
   if(rd<uM2.y){float w=smoothstep(uM2.y,uM2.y*.6,rd);
     float hr=uM2.z*w*(.45+.55*(.6*n1(az*9.+uM2.w)+.4*n1(az*31.+uM2.w)));
-    if(el<hr){col=mix(mix(vec3(.36,.45,.58),uHor,.62),uHor,.15);
-      if(uM3.w>.5&&el>hr*.7)col=mix(col,vec3(.97),.6);}}
-  /* つくばさん（ふたつの みね） */
+    if(el<hr){col=mix(vec3(.5,.6,.74),uHor,.45);if(uM3.w>.5&&el>hr*.7)col=vec3(.96,.97,1.);}}
   if(uM3.z>0.){float a=az-uM3.x;float h3=uM3.y*max(0.,1.-pow(abs(a)/uM3.z,1.1))*(1.+.25*exp(-pow((a-uM3.z*.18)/(uM3.z*.08),2.))+.2*exp(-pow((a+uM3.z*.12)/(uM3.z*.08),2.)));
-    if(el<h3)col=mix(vec3(.33,.42,.52),uHor,.58);}
-  /* ふじさん */
+    if(el<h3)col=mix(vec3(.42,.55,.68),uHor,.4);}
+  /* ふじさん：あおい さんかく と しろい ゆき */
   if(uM1.z>0.){float a=abs(az-uM1.x)/uM1.z;
-    if(a<1.){float hf=uM1.y*pow(1.-a,1.65);hf=min(hf,uM1.y*.93);hf+=uM1.y*.012*(n1(az*260.)-.5)*step(.5,a);
-      if(el<hf){vec3 mc=mix(vec3(.3,.38,.52),uHor,.5);
-        float sn=uM1.w+.06*(n1(az*120.)-.5);
-        if(el>uM1.y*sn){float g=(az-uM1.x)/uM1.z;mc=mix(vec3(.97,.98,1.),uHor,.22)*(.9+.12*sign(-g)*uSun.x);}
+    if(a<1.){float hf=uM1.y*pow(1.-a,1.6);hf=min(hf,uM1.y*.93);
+      if(el<hf){vec3 mc=mix(vec3(.38,.5,.7),uHor,.3);
+        float sn=uM1.w+.07*(step(.5,fract(az*70.))-.5);
+        if(el>uM1.y*sn)mc=vec3(.97,.98,1.);
         col=mc;}}}
-  /* ちへいせん の かすみ */
-  col=mix(col,uFog,smoothstep(.04,.0,el)*.55);
   if(el<0.)col=uFog;
   gl_FragColor=vec4(col,1.);
 }`;
 const VS_SH=`attribute vec4 aP;uniform mat4 uVP;varying float vA;varying vec3 vW;void main(){vA=aP.w;vW=aP.xyz;gl_Position=uVP*vec4(aP.xyz,1.);}`;
 const FS_SH=PREC+`varying float vA;varying vec3 vW;uniform vec3 uCam;uniform float uFogD,uK;
-void main(){float d=length(uCam-vW);float f=exp(-d*uFogD*1.4);gl_FragColor=vec4(0.,0.,0.,vA*uK*f);}`;
+void main(){float d=length(uCam-vW);float f=exp(-d*uFogD*1.4);gl_FragColor=vec4(.1,.15,.25,step(.03,vA)*.16*uK*f);}`;
 
 const VS_TX=`attribute vec3 aP;attribute vec2 aT;uniform mat4 uVP;varying vec2 vT;varying vec3 vW;void main(){vT=aT;vW=aP;gl_Position=uVP*vec4(aP,1.);}`;
 const FS_TX=PREC+`varying vec2 vT;varying vec3 vW;uniform sampler2D uS;uniform vec3 uCam,uFog;uniform float uFogD,uK;
@@ -1419,16 +1386,16 @@ void main(){vec4 c=texture2D(uS,vT);if(c.a<.4)discard;float d=length(uCam-vW);fl
    きせつ（ランダム）
    ===================================================================== */
 const THEMES={
-  spring:{name:"はる",zen:"#4d8fd6",hor:"#d2e1ea",fog:"#cfdbe3",fogD:.00085,sun:[.35,.72,-.6],sunCol:[1.0,.96,.9],ambS:[.5,.56,.64],ambG:[.36,.38,.32],cov:.6,
-    grass:"#86ad60",grass2:"#97b96b",soil:"#8b6a4a",crop:"#7fbf56",paddy:"#9cb7c4",paddyM:5,leaf:["#6fa84e","#7db357","#93c06a"],sakura:true,bloom:"#f7d3df",fall:"petal",snowF:.55,season:0},
-  summer:{name:"なつ",zen:"#2a74cf",hor:"#bfdaee",fog:"#c4d8e6",fogD:.0007,sun:[.3,.82,-.48],sunCol:[1.05,1.0,.92],ambS:[.46,.54,.66],ambG:[.3,.34,.24],cov:.62,cumulo:true,
-    grass:"#5f9147",grass2:"#6e9c4f",soil:"#7c5d40",crop:"#5a9a45",paddy:"#6f9e48",paddyM:5,leaf:["#3f8a37","#4b9a3e","#2f7a33"],snowF:1.2,season:1},
-  autumn:{name:"あき",zen:"#3a84d6",hor:"#d8e5ee",fog:"#d3dfe7",fogD:.00055,sun:[.4,.66,-.62],sunCol:[1.05,.95,.82],ambS:[.5,.54,.62],ambG:[.38,.34,.26],cov:.66,
-    grass:"#97a35a",grass2:"#a8ab60",soil:"#86664a",crop:"#7fa548",paddy:"#d4b04c",paddyM:5,leaf:["#d65a2c","#e7a33a","#c8452a","#a6a03e","#e8c240"],ginkgo:true,fall:"leaf",snowF:.8,hasa:true,season:2},
-  winter:{name:"ふゆ",zen:"#2a6ccf",hor:"#dbe7f1",fog:"#d6e2ec",fogD:.00038,sun:[.42,.5,-.75],sunCol:[1.0,.94,.86],ambS:[.52,.58,.7],ambG:[.4,.38,.34],cov:.72,
-    grass:"#a39a72",grass2:"#b0a57c",soil:"#8a6e55",crop:"#6f9a4a",paddy:"#a98f66",paddyM:5,leaf:["#8a7a66","#7d705e"],bare:true,snowF:.42,kite:true,season:3},
-  evening:{name:"ゆうがた",zen:"#3d5590",hor:"#f3b685",fog:"#e6b08c",fogD:.0008,sun:[-.32,.13,.94],sunCol:[1.15,.72,.42],ambS:[.42,.38,.48],ambG:[.32,.25,.2],cov:.62,eve:true,lit:true,
-    grass:"#6c8c48",grass2:"#7a974f",soil:"#7a5a40",crop:"#5c9a3e",paddy:"#6aa046",paddyM:5,leaf:["#4c8a3c","#5a9640"],snowF:1.2,season:1}
+  spring:{name:"はる",zen:"#4f9be6",hor:"#d6ecfa",fog:"#d6ecfa",fogD:.0006,sun:[.35,.72,-.6],sunCol:[1.0,.96,.9],ambS:[.5,.56,.64],ambG:[.36,.38,.32],cov:.6,
+    grass:"#8fcc6a",grass2:"#a2d77a",soil:"#b58a62",crop:"#7cc95a",paddy:"#9cc8e0",paddyM:5,leaf:["#6cc04f","#7dcc5c","#95d66e"],sakura:true,bloom:"#ffc8da",fall:"petal",snowF:.55,season:0},
+  summer:{name:"なつ",zen:"#2f86e0",hor:"#c4e4fb",fog:"#c8e5fa",fogD:.00055,sun:[.3,.82,-.48],sunCol:[1.05,1.0,.92],ambS:[.46,.54,.66],ambG:[.3,.34,.24],cov:.62,cumulo:true,
+    grass:"#6cbf55",grass2:"#7fc965",soil:"#a87e58",crop:"#5cb84a",paddy:"#7fc95c",paddyM:5,leaf:["#46a84a","#56b84f","#3c9a45"],snowF:1.2,season:1},
+  autumn:{name:"あき",zen:"#3d90e2",hor:"#dcedf9",fog:"#dcedf9",fogD:.00045,sun:[.4,.66,-.62],sunCol:[1.05,.95,.82],ambS:[.5,.54,.62],ambG:[.38,.34,.26],cov:.66,
+    grass:"#b6c26a",grass2:"#c4c977",soil:"#b58a62",crop:"#94bf55",paddy:"#f0c95a",paddyM:5,leaf:["#f06a3c","#f7b23e","#e2502f","#bfc34d","#f9d34c"],ginkgo:true,fall:"leaf",snowF:.8,hasa:true,season:2},
+  winter:{name:"ふゆ",zen:"#3484e0",hor:"#e2f0fb",fog:"#e2f0fb",fogD:.0003,sun:[.42,.5,-.75],sunCol:[1.0,.94,.86],ambS:[.52,.58,.7],ambG:[.4,.38,.34],cov:.72,
+    grass:"#c9bf8f",grass2:"#d5cc9e",soil:"#b8916c",crop:"#7fb35a",paddy:"#cdb487",paddyM:5,leaf:["#a3907c","#9a8774"],bare:true,snowF:.42,kite:true,season:3},
+  evening:{name:"ゆうがた",zen:"#4b5f9e",hor:"#ffc394",fog:"#f3bd95",fogD:.0006,sun:[-.32,.13,.94],sunCol:[1.15,.72,.42],ambS:[.42,.38,.48],ambG:[.32,.25,.2],cov:.62,eve:true,lit:true,
+    grass:"#7fb357",grass2:"#8cbd60",soil:"#a87e58",crop:"#6cb04c",paddy:"#80bd5a",paddyM:5,leaf:["#56a248","#64ae50"],snowF:1.2,season:1}
 };
 
 /* =====================================================================
@@ -1452,7 +1419,7 @@ const SKIN=["#f1cfb2","#e9c09d","#dcae8a","#f4d6bd"].map(C);
 const HAIR=["#1e1a18","#2b211c","#3a2c22","#5a4636","#bdb8b2"].map(C);
 const K={white:C("#f4f4f2"),black:C("#1c1d21"),glass:C("#5e7487"),glassL:C("#ffd98e"),conc:C("#b8b3a8"),conc2:C("#9d998f"),steel:C("#7b838b"),
   wood:C("#7a5236"),bark:C("#5e4634"),ballast:C("#8f8b84"),sleeper:C("#a7a399"),rail:C("#6f6a66"),asph:C("#5a5d61"),line:C("#e9e9e4"),
-  yel:C("#f2c200"),red:C("#d33a2c"),torii:C("#d4442c"),cedar:C("#2e5a37"),cedarW:C("#4a5a3c"),tea:C("#3f7a3a"),sheet:C("#3e7fd0"),
+  yel:C("#f2c200"),red:C("#d33a2c"),torii:C("#d4442c"),cedar:C("#3f8a4f"),cedarW:C("#5f7a52"),tea:C("#4f9a46"),sheet:C("#3e7fd0"),
   dirt:C("#a8906a"),clay:C("#b9895a"),lamp:C("#ff3b2e"),green:C("#5a8f45"),brown:C("#7d6247"),hat:C("#f2d33a"),straw:C("#d9c27a")};
 
 function World(cfg){
@@ -1466,6 +1433,8 @@ function World(cfg){
   this.col={grass:C(th.grass),grass2:C(th.grass2),soil:C(th.soil),crop:C(th.crop),paddy:C(th.paddy),leaf:th.leaf.map(C),bloom:th.bloom?C(th.bloom):null};
 }
 World.prototype.maxH=function(z){return this.camY-z*this.tanA-.5;};
+/* ふみきりの みちの うえ（x の はば）なら true：いえや たんぼを おかない */
+World.prototype.onCross=function(x,half){for(const s of this.segs)if(s.cross!=null&&Math.abs(x-s.cross)<(half||0)+4.2)return true;return false;};
 World.prototype.pickType=function(r,prev){
   if(this.only)return this.only;
   const w=WEIGHTS[this.veh]||WEIGHTS.ogose;let tot=0;for(const t of TYPES)if(t!==prev)tot+=w[t]||0;
@@ -1489,7 +1458,8 @@ World.prototype.makeSeg=function(ty,a,len,id){
   const D=this.D;
   if(ty==="river"){const w=70+r()*40;s.ra=a+(len-w)/2;s.rb=s.ra+w;s.ch0=s.ra+12+(w-24)*.42;s.truss=r()<.65;s.tcol=pick(r,[C("#b5413a"),C("#5d6d7e"),C("#2e7d5b"),C("#7a8b99")]);s.span=s.truss?(w+16)/Math.max(2,Math.round((w+16)/40)):20;}
   if(ty==="city")s.sky=r()<.6?a+len/2:null;
-  if(ty==="residential"||ty==="paddy"||ty==="field")s.cross=r()<.55?a+len*(.3+r()*.4):null;
+  /* 山手線は ほぼ ぜんぶ 立体交差：ふみきりは つくらない */
+  if((ty==="residential"||ty==="paddy"||ty==="field")&&this.veh!=="e235")s.cross=r()<.55?a+len*(.3+r()*.4):null;
   /* みちの いち（てまえ） */
   s.roadZ=lerp(this.zB+6,D-9,.35+r()*.4);
   if(ty==="station")s.roadZ=lerp(this.zB+5,D-8,.55);
@@ -1534,8 +1504,9 @@ World.prototype.populate=function(s,r){
     for(let i=0;i<6;i++)s.cars.push({x:s.a+r()*len,z:D+50.5,y:12.6,dir:-1,sp:-(16+r()*4),a:s.a,b:s.b,c:pick(r,CARS),t:r()<.25?"truck":"car"});
   }else if(ty==="river"){
     const lz=()=>s.ra-8+r()*4;
-    for(let i=0;i<4;i++)P(pick(r,["jog","walk","bike","dog"]),s.ra-9+r()*2,lerp(zB+4,D+120,r()),{alongZ:true,dir:r()<.5?1:-1,sp:1.5+r()*2,za:zB,zb:D+140});
-    for(let i=0;i<3;i++)P(pick(r,["jog","walk","bike"]),s.rb+9-r()*2,lerp(zB+4,D+120,r()),{alongZ:true,dir:r()<.5?1:-1,sp:1.5+r()*2,za:zB,zb:D+140});
+    const lv=(x)=>{const fr=r()<.4;const za=fr?zB:this.T1+11.5,zb=fr?D-11.5:D+140;
+      P(pick(r,["jog","walk","bike","dog"]),x,lerp(za,zb,r()),{alongZ:true,dir:r()<.5?1:-1,sp:1.5+r()*2,za,zb,y0:1.25});};
+    for(let i=0;i<4;i++)lv(s.ra-7.5+(r()-.5)*1.6);for(let i=0;i<3;i++)lv(s.rb+7.5+(r()-.5)*1.6);
     const bx=(s.ra+12+s.ch0)/2;for(let i=0;i<6;i++)P("ball",bx+(r()-.5)*16,this.B+30+r()*16,{s:.75,face:-1});
     P("fish",s.ra+14,lerp(zB+6,D-10,r()),{face:1});
     if(th.kite){for(let i=0;i<2;i++)P("kite",s.ra+14+r()*(s.ch0-s.ra-18),this.B+16+r()*30,{s:.7,face:1,kc:pick(r,CLOTH)});}
@@ -1626,7 +1597,7 @@ function sakura(mb,w,x,z,h,r){
     if(near)for(let j=0;j<2;j++){const b2=a+(r()-.5)*1.4,L2=L*.35;mb.line(E[0],E[1],E[2],E[0]+Math.cos(b2)*L2,E[1]+L2*.3,E[2]+Math.sin(b2)*L2,C("#4a3d36"));}}
   clumps(mb,base[0],h*.64,z,h*.6,h*.22,h*.52,near?26:9,h*.13,cols,r,true);
   if(near){const n8=10,rad=h*.62;for(let i=0;i<n8;i++){const p=i/n8*TAU,q=(i+1)/n8*TAU;
-    mb.tri([x,.06,z],[x+Math.cos(p)*rad,.06,z+Math.sin(p)*rad*.9],[x+Math.cos(q)*rad,.06,z+Math.sin(q)*rad*.9],cmix(cols[0],w.col.grass,.4),16);}}
+    mb.tri([x,.06,z],[x+Math.cos(p)*rad,.06,z+Math.sin(p)*rad*.9],[x+Math.cos(q)*rad,.06,z+Math.sin(q)*rad*.9],cmix(bl,K.white,.4),16);}}
   mb.shadow(x,z,h*.6,h*.55,.28);
 }
 function win(mb,w,x0,x1,y0,y1,z,lit){mb.box(x0,y0,z-.06,x1,y1,z,lit&&w.theme.lit?K.glassL:K.glass,lit&&w.theme.lit?12:0);}
@@ -1660,7 +1631,9 @@ function road(mb,x0,x1,zc,wd,lanes){mb.ground(x0,x1,zc-wd/2,zc+wd/2,.03,K.asph,9
   mb.ground(x0,x1,zc-wd/2+.25,zc-wd/2+.4,.045,K.line,7);mb.ground(x0,x1,zc+wd/2-.4,zc+wd/2-.25,.045,K.line,7);
   if(lanes){const L=6;for(let x=Math.ceil(x0/L)*L;x<x1;x+=L)mb.ground(x,Math.min(x1,x+3),zc-.08,zc+.08,.045,K.line,7);}}
 function walkway(mb,x0,x1,zc,wd){mb.box(x0,0,zc-wd/2,x1,.15,zc+wd/2,C("#bdb7ab"),9);}
-function fenceX(mb,x0,x1,z,h,c){for(let x=Math.ceil(x0/2.5)*2.5;x<x1;x+=2.5)mb.box(x-.05,0,z-.05,x+.05,h,z+.05,c);mb.line(x0,h,z,x1,h,z,c);mb.line(x0,h*.55,z,x1,h*.55,z,c);}
+function fenceX(mb,x0,x1,z,h,c,w){
+  if(w){for(const s of w.segs)if(s.cross!=null&&s.cross+4.5>x0&&s.cross-4.5<x1){fenceX(mb,x0,s.cross-4.5,z,h,c);fenceX(mb,s.cross+4.5,x1,z,h,c);return;}}
+  if(x1<=x0)return;for(let x=Math.ceil(x0/2.5)*2.5;x<x1;x+=2.5)mb.box(x-.05,0,z-.05,x+.05,h,z+.05,c);mb.line(x0,h,z,x1,h,z,c);mb.line(x0,h*.55,z,x1,h*.55,z,c);}
 
 function beam(mb,p,q,t,c){const dx=q[0]-p[0],dy=q[1]-p[1];const L=Math.hypot(dx,dy);mb.obox(Tm(Tt(p[0],p[1],p[2]),Tz(Math.atan2(dy,dx))),0,-t,-t,L,t,t,c,0);}
 /* yaw は すすむ むき（ひとと おなじ：0＝+z、π/2＝+x）。くるまの ながさは すすむ むきに */
@@ -1698,7 +1671,7 @@ function track(mb,w,x0,x1){
 function catenary(mb,w,x0,x1){
   const D=w.D,P=50,yC=RAIL_Y+PANTO_H,yM=yC+1.15;
   const ok=x=>!w.riverAt(x)||(()=>{const s=w.riverAt(x);return !(x>s.ra+2&&x<s.rb-2);})();
-  const ps=[];for(let i=Math.floor(x0/P)-2;i<=Math.ceil(x1/P)+2;i++){const x=i*P;if(ok(x))ps.push(x);}
+  const ps=[];for(let i=Math.floor(x0/P)-2;i<=Math.ceil(x1/P)+2;i++){let x=i*P;if(w.onCross(x,1))x+=9;if(ok(x))ps.push(x);}
   const T1=w.T1,pz=T1+2.6;
   for(const x of ps){if(x<x0||x>=x1)continue;mb.box(x-.18,0,pz,x+.18,yM+.6,pz+.36,C("#8f979d"));mb.box(x-.08,yC+.05,D-.2,x+.08,yC+.2,pz,C("#7f878d"));
     mb.box(x-.06,yM-.05,D-.1,x+.06,yM+.1,pz,C("#7f878d"));mb.shadow(x,pz+.2,.5,.4,.2);}
@@ -1711,11 +1684,11 @@ function catenary(mb,w,x0,x1){
 /* ---------- ふみきり ---------- */
 function crossing(mb,w,s,x){
   const D=w.D,T1=w.T1;
-  mb.ground(x-3.2,x+3.2,w.zB-30,400,.035,K.asph,9);
-  mb.ground(x-3.2,x-3.05,w.zB-30,D-6,.045,K.line,7);mb.ground(x+3.05,x+3.2,w.zB-30,D-6,.045,K.line,7);
-  mb.ground(x-.08,x+.08,w.zB-30,D-6,.045,K.line,7);mb.ground(x-.08,x+.08,T1+6,400,.045,K.line,7);
+  mb.ground(x-3.2,x+3.2,w.zB-30,400,.2,K.asph,9);
+  mb.ground(x-3.2,x-3.05,w.zB-30,D-6,.21,K.line,7);mb.ground(x+3.05,x+3.2,w.zB-30,D-6,.21,K.line,7);
+  mb.ground(x-.08,x+.08,w.zB-30,D-6,.21,K.line,7);mb.ground(x-.08,x+.08,T1+6,400,.21,K.line,7);
   /* ていしせん（ふみきりの てまえで いちじていし） */
-  mb.ground(x+.1,x+3,D-5.75,D-5.4,.045,K.line,7);mb.ground(x-3,x-.1,T1+5.4,T1+5.75,.045,K.line,7);
+  mb.ground(x+.1,x+3,D-5.75,D-5.4,.21,K.line,7);mb.ground(x-3,x-.1,T1+5.4,T1+5.75,.21,K.line,7);
   mb.box(x-3.2,.3,D-2.6,x+3.2,.5,T1+2.6,C("#6c6e70"),9);
   for(const [px,zc] of [[x+3.9,D-3.7],[x-3.9,T1+3.7]]){
     /* けいほうき：くろと きいろの しまの はしら と ばってんの ひょうしき */
@@ -1734,16 +1707,16 @@ GEN.paddy=function(mb,w,s,xa,xb,r){
     for(let b=0;b<bands.length;b++){const z0=bands[b][0],z1=bands[b][1];if(z1-z0<3)continue;const rr=rng(hash(i*31+b,s.seed));
       const water=th.season===0&&rr()<.65;
       mb.ground(cx-14.6,cx+14.6,z0+.4,z1-.4,.05,water?C("#8fb0c4"):vary(pc,rr,.12),water?2:5);
-      mb.box(cx-15,0,z0,cx+15,.16,z0+.4,w.col.grass2,1);
+      if(!w.onCross(cx,15))mb.box(cx-15,0,z0,cx+15,.16,z0+.4,w.col.grass2,1);
       if(th.hasa&&b>=2&&b<5&&rr()<.12){const z=(z0+z1)/2;for(let k=0;k<5;k++)mb.box(cx-9+k*4.5-.06,0,z-.06,cx-9+k*4.5+.06,2.4,z+.06,K.wood);
         mb.box(cx-9,1.1,z-.35,cx+9,2.2,z+.35,K.straw);}
       if(th.season===0&&!water&&rr()<.3)0;
     }
-    mb.box(cx+14.8,0,zB-14,cx+15.2,.16,400,w.col.grass2,1);
+    if(!w.onCross(cx+15,.3))mb.box(cx+14.8,0,zB-14,cx+15.2,.16,400,w.col.grass2,1);
   });
   mb.ground(xa,xb,s.roadZ-1.9,s.roadZ+1.9,.08,K.dirt,11);
   /* のうか と やしきりん、じんじゃ */
-  cells(xa,xb,75,(i,cx)=>{const rr=rng(hash(i,s.seed+5));
+  cells(xa,xb,75,(i,cx)=>{const rr=rng(hash(i,s.seed+5));if(w.onCross(cx,30))return;
     for(const zc of [D+120+rr()*60,D+250+rr()*80]){if(rr()<.35)continue;
       if(rr()<.18){for(let k=0;k<10;k++)tree(mb,w,cx+(rr()-.5)*30,zc+(rr()-.5)*24,16+rr()*8,"cedar",rr);torii(mb,cx,zc-14,1);mb.box(cx-3,0,zc-6,cx+3,3,zc,C("#8a5a3a"));mb.gableX(cx-3,cx+3,zc-6,zc,3,1.6,C("#4a4f55"),6);continue;}
       house(mb,w,cx,zc,rr,{w:12,d:9,fl:rr()<.5?1:2,roof:pick(rr,[C("#3a3e44"),C("#55606a"),C("#6b5f52")])});
@@ -1760,11 +1733,11 @@ GEN.field=function(mb,w,s,xa,xb,r){
   const bands=[[zB-14,s.roadZ-2.2],[s.roadZ+2.2,D-5],[w.B+.5,D+45],[D+45,D+95],[D+95,D+170],[D+170,400]];
   cells(xa,xb,26,(i,cx)=>{for(let b=0;b<bands.length;b++){const z0=bands[b][0],z1=bands[b][1];if(z1-z0<3)continue;const rr=rng(hash(i*17+b,s.seed));
       const c=th.bare&&rr()<.5?w.col.soil:pick(rr,crops);mb.ground(cx-12.7,cx+12.7,z0+.5,z1-.5,.05,vary(c,rr,.1),4);
-      if(b>=2&&b<4&&rr()<.3){const n=2+(rr()*2|0);for(let k=0;k<n;k++){const z=z0+4+k*7;if(z+3>z1)break;mb.halfX(cx-11,cx+11,z,0,2.8,6,C("#e9eef0"),0);mb.box(cx-11.05,0,z-2.8,cx-11,2.8,z+2.8,C("#dfe5e8"));}}
-      if(b===1&&rr()<.25&&w.maxH(z0+3)>3){mb.halfX(cx-10,cx+10,z0+3.2,0,2.4,6,C("#e9eef0"),0);}
+      if(b>=2&&b<4&&rr()<.3&&!w.onCross(cx,13)){const n=2+(rr()*2|0);for(let k=0;k<n;k++){const z=z0+4+k*7;if(z+3>z1)break;mb.halfX(cx-11,cx+11,z,0,2.8,6,C("#e9eef0"),0);mb.box(cx-11.05,0,z-2.8,cx-11,2.8,z+2.8,C("#dfe5e8"));}}
+      if(b===1&&rr()<.25&&w.maxH(z0+3)>3&&!w.onCross(cx,11)){mb.halfX(cx-10,cx+10,z0+3.2,0,2.4,6,C("#e9eef0"),0);}
     }});
   mb.ground(xa,xb,s.roadZ-1.8,s.roadZ+1.8,.08,K.asph,9);
-  cells(xa,xb,60,(i,cx)=>{const rr=rng(hash(i,s.seed+9));
+  cells(xa,xb,60,(i,cx)=>{const rr=rng(hash(i,s.seed+9));if(w.onCross(cx,32))return;
     if(rr()<.5){const z=D+60+rr()*40;mb.box(cx-30,0,z,cx+30,3+rr()*2,z+2.4,vary(C("#3f7a3a"),rr,.1));}
     if(rr()<.5){const z=D+200+rr()*120;house(mb,w,cx,z,rr,{w:11,d:8});for(let k=0;k<5;k++)tree(mb,w,cx+(rr()-.5)*26,z+6+rr()*8,12+rr()*6,rr()<.5?"cedar":"round",rr);}
     if(rr()<.4){const z=D+18+rr()*20;mb.box(cx-3,0,z-2,cx+3,3,z+2,C("#9aa0a4"));mb.gableX(cx-3,cx+3,z-2,z+2,3,.8,C("#6e7478"),0);}
@@ -1778,9 +1751,9 @@ GEN.residential=function(mb,w,s,xa,xb,r){
   /* せんろの むこう：じゅうたくがい */
   const rows=[];for(let z=D+11,k=0;z<380;k++){if(k%3===2){rows.push(["road",z+3]);z+=7;}else{rows.push(["house",z+7]);z+=16;}}
   rows.forEach(([kind,z],ri)=>{
-    if(kind==="road"){road(mb,xa,xb,z,5,false);cells(xa,xb,34,(i,cx)=>{if(z<200)pole(mb,cx,z-3,9.5,hash(i,s.seed)<.3);});
+    if(kind==="road"){road(mb,xa,xb,z,5,false);cells(xa,xb,34,(i,cx)=>{if(z<200&&!w.onCross(cx,1))pole(mb,cx,z-3,9.5,hash(i,s.seed)<.3);});
       cells(xa,xb,34,(i,cx)=>{if(z<200)wires(mb,cx,cx+34,z-3,9.5);});return;}
-    cells(xa-(ri%2)*8,xb-(ri%2)*8,16,(i,cx0)=>{const cx=cx0+(ri%2)*8;const rr=rng(hash(i*13+ri,s.seed));const t=rr();
+    cells(xa-(ri%2)*8,xb-(ri%2)*8,16,(i,cx0)=>{const cx=cx0+(ri%2)*8;const rr=rng(hash(i*13+ri,s.seed));const t=rr();if(w.onCross(cx,8))return;
       if(t<.07){apart(mb,w,cx-5,cx+16,z-5,z+5,3+(rr()*2|0),pick(rr,WALLS),rr,true);}
       else if(t<.1){mb.ground(cx-5,cx+5,z-5,z+5,.04,K.asph,9);for(let k=0;k<3;k++)carMesh(mb,cx-3+k*3,z+(rr()-.5)*1.5,rr()<.5?0:Math.PI,pick(rr,CARS),"car",0);}
       else if(t<.12){mb.box(cx-6,0,z-5,cx+6,3.6,z+4,C("#f4f4f0"));mb.box(cx-6.05,2.6,z-5.05,cx+6.05,3.2,z+4,pick(rr,[C("#2f8f4f"),C("#2f6fbf"),C("#e0523a")]));win(mb,w,cx-5,cx+5,.3,2.4,z-5,true);}
@@ -1793,11 +1766,12 @@ GEN.residential=function(mb,w,s,xa,xb,r){
   });
   /* てまえ */
   const zf=s.roadZ-6.5;
-  cells(xa,xb,11,(i,cx)=>{const rr=rng(hash(i,s.seed+3));const z=zf-4-rr()*3;
+  cells(xa,xb,11,(i,cx)=>{const rr=rng(hash(i,s.seed+3));const z=zf-4-rr()*3;if(w.onCross(cx,6))return;
     if(w.maxH(z+4)>9.5)house(mb,w,cx,z,rr);else if(w.maxH(z)>3&&rr()<.5)tree(mb,w,cx,z,Math.min(w.maxH(z+2)*.95,4+rr()*3),"round",rr);
     else mb.box(cx-5,0,zf-.4,cx+5,1.1,zf-.2,C("#b5b0a4"));});
-  if(w.maxH(s.roadZ+5)>10){cells(xa,xb,34,(i,cx)=>pole(mb,cx,s.roadZ+5,9.5,false));cells(xa,xb,34,(i,cx)=>wires(mb,cx,cx+34,s.roadZ+5,9.5));}
-  fenceX(mb,xa,xb,D-4.4,1.2,C("#6b7378"));fenceX(mb,xa,xb,w.B-.1,1.2,C("#6b7378"));
+  mb.ground(xa,xb,w.B+3.8,w.B+5.2,.04,C("#cbbf9f"),11);
+  if(w.maxH(s.roadZ+5)>10){cells(xa,xb,34,(i,cx)=>{if(!w.onCross(cx,1))pole(mb,cx,s.roadZ+5,9.5,false);});cells(xa,xb,34,(i,cx)=>wires(mb,cx,cx+34,s.roadZ+5,9.5));}
+  fenceX(mb,xa,xb,D-4.4,1.2,C("#6b7378"),w);fenceX(mb,xa,xb,w.B-.1,1.2,C("#6b7378"),w);
   if(s.cross!=null&&s.cross>=xa&&s.cross<xb)crossing(mb,w,s,s.cross);
 };
 GEN.danchi=function(mb,w,s,xa,xb,r){
@@ -1815,7 +1789,7 @@ GEN.danchi=function(mb,w,s,xa,xb,r){
     mb.quad([cx-5,2,z-1],[cx-1,.2,z-1],[cx-1,.2,z+.2],[cx-5,2,z+.2],C("#e8483a"),0);mb.box(cx-5.6,0,z-1,cx-5,2,z+.2,C("#3a7fc0"));
     const sw=C("#e0a92e");mb.line(cx+2,0,z-1,cx+3.5,2.6,z-1,sw);mb.line(cx+5,0,z-1,cx+3.5,2.6,z-1,sw);mb.line(cx+2,0,z+1,cx+3.5,2.6,z+1,sw);mb.line(cx+5,0,z+1,cx+3.5,2.6,z+1,sw);
     mb.line(cx+3.5,2.6,z-1,cx+3.5,2.6,z+1,sw);mb.line(cx+3.5,2.6,z,cx+3.5,.6,z,K.black);});
-  fenceX(mb,xa,xb,w.B-.1,1.2,C("#6b7378"));
+  fenceX(mb,xa,xb,w.B-.1,1.2,C("#6b7378"),w);
 };
 GEN.city=function(mb,w,s,xa,xb,r){
   const D=w.D,zB=w.zB,th=w.theme;
@@ -1823,7 +1797,7 @@ GEN.city=function(mb,w,s,xa,xb,r){
   road(mb,xa,xb,s.roadZ+1.6,7,true);walkway(mb,xa,xb,s.roadZ-3.6,3);
   /* しゅとこう（こうか の どうろ） */
   const hz=D+48;cells(xa,xb,32,(i,cx)=>{mb.box(cx-1.2,0,hz-1.2,cx+1.2,11,hz+1.2,K.conc);});
-  mb.box(xa,11,hz-6,xb,12.6,hz+6,K.conc,0,C("#6a6c70"));mb.box(xa,12.6,hz-6,xb,13.6,hz-5.6,K.conc);mb.box(xa,12.6,hz+5.6,xb,13.6,hz+6,K.conc);
+  mb.box(xa,11,hz-6,xb,12.6,hz+6,K.conc,0,C("#8e9096"));mb.box(xa,12.6,hz-6,xb,13.6,hz-5.6,K.conc);mb.box(xa,12.6,hz+5.6,xb,13.6,hz+6,K.conc);
   /* ビル */
   const rows=[[D+16,D+34,10,28],[D+62,D+90,20,60],[D+100,D+140,30,110],[D+150,D+210,40,160],[D+220,D+300,30,120],[D+310,D+380,25,90]];
   rows.forEach(([z0,z1,h0,h1],k)=>cells(xa,xb,k<1?18:26,(i,cx)=>{const rr=rng(hash(i*5+k,s.seed));if(rr()<.12)return;
@@ -1840,7 +1814,7 @@ GEN.city=function(mb,w,s,xa,xb,r){
   cells(xa,xb,9,(i,cx)=>{const rr=rng(hash(i,s.seed+4));const z=s.roadZ-8.5;
     if(i%4===1){mb.box(cx-3,0,z+2.2,cx+3,.6,z+3.4,C("#9d9a92"));mb.blob(cx,.9,z+2.8,2.6,.5,.5,pick(rr,w.col.leaf),rr);}
     if(i%2===0&&w.maxH(s.roadZ-2.4)>5)tree(mb,w,cx,s.roadZ-2.4,Math.min(7,w.maxH(s.roadZ-2.4)),th.ginkgo?"ginkgo":"round",rr);});
-  fenceX(mb,xa,xb,D-4.4,1.4,C("#6b7378"));fenceX(mb,xa,xb,w.B-.1,1.4,C("#6b7378"));
+  fenceX(mb,xa,xb,D-4.4,1.4,C("#6b7378"),w);fenceX(mb,xa,xb,w.B-.1,1.4,C("#6b7378"),w);
   /* スカイツリー（とおく） */
   if(s.sky!=null&&s.sky>=xa&&s.sky<xb){const x=s.sky,z=2300,c=C("#dfe6ee");
     mb.cyl(x,z,34,20,0,340,3,c);mb.cyl(x,z,20,24,340,350,12,C("#c9d2dc"));mb.cyl(x,z,24,24,350,365,12,C("#5d6f82"),3);mb.cyl(x,z,24,13,365,375,12,c);
@@ -1852,14 +1826,21 @@ GEN.river=function(mb,w,s,xa,xb,r){
   const A=s.ra,B=s.rb,ch0=s.ch0,ch1=B-14;
   const seg=(p,q,fn)=>{const a=Math.max(p,xa),b=Math.min(q,xb);if(b>a)fn(a,b);};
   seg(s.a,A-14,(a,b)=>mb.ground(a,b,z0,z1,0,g,1));seg(B+14,s.b,(a,b)=>mb.ground(a,b,z0,z1,0,g,1));
-  /* ていぼう（どて） */
+  /* ていぼう（どて）：てんばの みちは せんろの ところで とぎれる（せんろを よこぎらない）。
+     せんろの まわりは どてを さげて、せんろが どての うえを わたる */
+  const T1=w.T1,HC=1.2;
+  const zr=[[z0,HC],[D-11,HC],[D-6,0],[T1+6,0],[T1+11,HC],[z1,HC]];
   for(const [p,q,dir] of [[A-14,A,1],[B,B+14,-1]])seg(p,q,(a,b)=>{
     const e0=dir>0?A-14:B+14,c0=dir>0?A-9:B+5,c1=dir>0?A-5:B+9,e1=dir>0?A:B;
-    const yAt=x=>{if(dir>0){if(x<c0)return lerp(0,1.2,(x-e0)/(c0-e0));if(x<c1)return 1.2;return lerp(1.2,yb,(x-c1)/(e1-c1));}
-      else{if(x>c1)return lerp(0,1.2,(e0-x)/(e0-c1));if(x>c0)return 1.2;return lerp(1.2,yb,(c0-x)/(c0-e1));}};
+    const yAt=(x,H)=>{if(dir>0){if(x<c0)return lerp(0,H,(x-e0)/(c0-e0));if(x<c1)return H;return lerp(H,yb,(x-c1)/(e1-c1));}
+      else{if(x>c1)return lerp(0,H,(e0-x)/(e0-c1));if(x>c0)return H;return lerp(H,yb,(c0-x)/(c0-e1));}};
     const pts=[a,c0,c1,b].filter(x=>x>=a&&x<=b).sort((m,n)=>m-n);
-    for(let i=0;i+1<pts.length;i++){const p0=pts[i],p1=pts[i+1];const flat=(p0>=c0-.01&&p1<=c1+.01);
-      mb.quad([p0,yAt(p0)+(flat?.05:0),z0],[p1,yAt(p1)+(flat?.05:0),z0],[p1,yAt(p1)+(flat?.05:0),z1],[p0,yAt(p0)+(flat?.05:0),z1],flat?K.asph:vary(g,r,.05),flat?9:1);}
+    for(let j=0;j+1<zr.length;j++){const [za,Ha]=zr[j],[zb,Hb]=zr[j+1];const road=Ha>0&&Hb>0;
+      for(let i=0;i+1<pts.length;i++){const p0=pts[i],p1=pts[i+1];const flat=(p0>=c0-.01&&p1<=c1+.01);const ofs=flat&&road?.05:0;
+        mb.quad([p0,yAt(p0,Ha)+ofs,za],[p1,yAt(p1,Ha)+ofs,za],[p1,yAt(p1,Hb)+ofs,zb],[p0,yAt(p0,Hb)+ofs,zb],flat&&road?K.asph:g,flat&&road?9:1);}}
+    /* みちの おわりに さく */
+    fenceX(mb,Math.max(a,Math.min(c0,c1)),Math.min(b,Math.max(c0,c1)),D-10.6,1.2,C("#7b858c"));
+    fenceX(mb,Math.max(a,Math.min(c0,c1)),Math.min(b,Math.max(c0,c1)),T1+10.6,1.2,C("#7b858c"));
   });
   /* かせんじき と みず */
   seg(A,ch0,(a,b)=>mb.ground(a,b,z0,z1,yb,cmix(g,C("#7a9a4a"),.3),1));seg(ch1,B,(a,b)=>mb.ground(a,b,z0,z1,yb,cmix(g,C("#7a9a4a"),.3),1));
@@ -1925,7 +1906,7 @@ GEN.park=function(mb,w,s,xa,xb,r){
   for(const [x,z] of s.sheets||[])if(x>=xa&&x<xb)mb.ground(x-2,x+2,z-1.4,z+1.4,.06,K.sheet,0);
   cells(xa,xb,60,(i,cx)=>{const z=D+50;mb.box(cx-3,0,z,cx-2.7,2.4,z+.3,C("#3a7fc0"));mb.quad([cx-2.7,2.2,z],[cx+1.5,.2,z],[cx+1.5,.2,z+1],[cx-2.7,2.2,z+1],C("#f0c23a"),0);
     const jg=C("#d0453a");for(let a=0;a<3;a++)for(let b=0;b<3;b++)mb.line(cx+5+a,0,z+b,cx+5+a,2,z+b,jg);for(let h=0;h<=2;h++){mb.line(cx+5,h,z,cx+7,h,z,jg);mb.line(cx+5,h,z+2,cx+7,h,z+2,jg);mb.line(cx+5,h,z,cx+5,h,z+2,jg);mb.line(cx+7,h,z,cx+7,h,z+2,jg);}});
-  fenceX(mb,xa,xb,D-4.4,1.1,C("#6b7378"));fenceX(mb,xa,xb,w.B-.1,1.1,C("#6b7378"));
+  fenceX(mb,xa,xb,D-4.4,1.1,C("#6b7378"),w);fenceX(mb,xa,xb,w.B-.1,1.1,C("#6b7378"),w);
 };
 GEN.industrial=function(mb,w,s,xa,xb,r){
   const D=w.D,zB=w.zB;
@@ -1942,7 +1923,7 @@ GEN.industrial=function(mb,w,s,xa,xb,r){
     if(rr()<.45){const ch=40+rr()*20,zc=z2+30;for(let k=0;k<6;k++)mb.cyl(cx,zc,1.6-k*.08,1.6-(k+1)*.08,k*ch/6,(k+1)*ch/6,8,k%2?K.white:C("#d0453a"));}
     const z3=D+150+rr()*150;mb.box(cx-18,0,z3,cx+18,10+rr()*8,z3+30,cmix(c,K.white,.2),3);
   });
-  fenceX(mb,xa,xb,w.B-.1,2,C("#7b858c"));fenceX(mb,xa,xb,D-4.4,1.4,C("#7b858c"));
+  fenceX(mb,xa,xb,w.B-.1,2,C("#7b858c"),w);fenceX(mb,xa,xb,D-4.4,1.4,C("#7b858c"),w);
 };
 
 /* ---------- ふみきり：でんしゃが ちかづくと しまる。くるまは ていしせんで いちじていし ---------- */
@@ -1981,7 +1962,7 @@ GEN.station=function(mb,w,s,xa,xb,r){
   const clip=(a,b,fn)=>{const p=Math.max(a,xa),q=Math.min(b,xb);if(q>p)fn(p,q);};
   mb.ground(xa,xb,zB-30,400,0,cmix(w.col.grass,C("#a29c8e"),.3),1);
   /* てまえ：せんろぞいの さく・みち・はなだん */
-  fenceX(mb,xa,xb,D-4.2,1.3,C("#6b7378"));
+  fenceX(mb,xa,xb,D-4.2,1.3,C("#6b7378"),w);
   mb.ground(xa,xb,s.roadZ-1.3,s.roadZ+1.3,.05,C("#cbbf9f"),11);
   const fl=th.season===3?[C("#d8d2c4")]:[C("#ff6b6b"),C("#ffd23f"),C("#ffffff"),C("#ff9ecb"),C("#b48cff")];
   cells(xa,xb,2.2,(i,cx)=>{const rr=rng(hash(i,s.seed+71));for(const zz of [s.roadZ-2.6,s.roadZ+2.4]){if(rr()<.25)continue;
@@ -2048,7 +2029,7 @@ function fgFill(mb,w,s,xa,xb){
   const ty=s.ty;if(ty==="river")return;
   const rows=[];const z1=Math.min(s.roadZ-7,w.D-9);for(let z=w.zB+6;z<z1;z+=15)rows.push(z);
   if(w.D-9-(s.roadZ+6)>10)for(let z=s.roadZ+8;z<w.D-9;z+=14)rows.push(z);
-  rows.forEach((z,ri)=>cells(xa,xb,16,(i,cx)=>{const r=rng(hash(i*977+ri*31,s.seed+11));const mh=w.maxH(z+4);if(mh<3)return;const t=r();
+  rows.forEach((z,ri)=>cells(xa,xb,16,(i,cx)=>{const r=rng(hash(i*977+ri*31,s.seed+11));const mh=w.maxH(z+4);if(mh<3||w.onCross(cx,8))return;const t=r();
     if(ty==="station"&&z<w.zB+22)return;
     if(ty==="residential"||ty==="danchi"||ty==="station"){if(mh>9.5&&t<.6){house(mb,w,cx+(r()-.5)*3,z,r,{w:6.5+r()*2.5,d:6+r()*2});tree(mb,w,cx+6,z-4,Math.min(mh*.9,3.5+r()*2.5),"round",r);}
       else if(t<.85)tree(mb,w,cx,z,Math.min(mh*.9,5+r()*4),r()<.25?"sakura":"round",r);}
@@ -2330,7 +2311,7 @@ function scenery(glCv,cv,cars,opt){opt=opt||{};
   }
   function toScreen(x,y,z){const m=VP;const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];
     return [(cx/cw*.5+.5)*lay.W,(1-(cy/cw*.5+.5))*lay.H,cw];}
-  let fdt=0,goNow=false;
+  let fdt=0,goNow=false,curTX=0;
   function render(){
     camera();
     gl.viewport(0,0,glCv.width,glCv.height);
@@ -2359,11 +2340,11 @@ function scenery(glCv,cv,cars,opt){opt=opt||{};
     const dm=new MB();
     const tanX=lay.tanX;
     /* てまえで でんしゃに かさなる たかい ものは かくす（でんしゃの よこなら だす） */
-    const tL=lay.tx-25,tR=lay.tx+lay.g.len+25;
+    const tL=curTX-25,tR=curTX+lay.g.len+25;
     const cull=(x,z,h)=>{if(Math.abs(x-camX)>z*tanX+8)return true;
       if(z<lay.D-3&&h>world.maxH(z)+.25){const sx=toScreen(x,0,z)[0];if(sx>tL&&sx<tR)return true;}return false;};
     /* でんしゃの いる ところ（せかいの x）：せんとうは +x がわ */
-    const xFront=camX+(lay.W/2-lay.tx)/lay.ppm,xRear=camX+(lay.W/2-lay.tx-lay.g.len)/lay.ppm;
+    const xFront=camX+(lay.W/2-curTX)/lay.ppm,xRear=camX+(lay.W/2-curTX-lay.g.len)/lay.ppm;
     for(const s of world.segs){if(s.b<camX-420*tanX-40||s.a>camX+420*tanX+40)continue;
       for(const p of s.agents)drawAgent(dm,p,t,world,cull);for(const c of s.cars)drawCar(dm,c,t,cull);
       if(s.xcars){const down=s.cross<xFront+170&&s.cross>xRear-12;crossDyn(dm,world,s,t,fdt,down,cull);}}
@@ -2416,7 +2397,7 @@ function scenery(glCv,cv,cars,opt){opt=opt||{};
     if(go&&now<TD.signal+.5){const k=1-(now-TD.signal)/.5;ctx.beginPath();ctx.arc(x,hy+hh*.72,u*.6*(1+.6*(1-k)),0,TAU);ctx.fillStyle="rgba(120,255,170,"+(.35*k)+")";ctx.fill();}
   }
   function frameDep(dt){
-    const {u,rail,front,g}=lay;const tm=t-TD.move;const pv=posAt(tm);dd=pv[0];dv=pv[1];const x=front-dd;
+    const {u,rail,front,g}=lay;const tm=t-TD.move;const pv=posAt(tm);dd=pv[0];dv=pv[1];const x=front-dd;curTX=x;
     goNow=t>=TD.signal;
     for(const s of world.segs)for(const p of s.agents)if(p.k==="staff")p.go=t>=TD.signal-.4&&t<TD.move+3;
     const slack=u*.045;const offs=[];for(let i=0;i<6;i++)offs.push(Math.min(dd,(i+1)*slack));
@@ -2446,7 +2427,7 @@ function scenery(glCv,cv,cars,opt){opt=opt||{};
     if(!last)last=ts;
     const rdt=(ts-last)/1000;const dt=Math.min(DEP?.1:.05,rdt);last=ts;t+=dt;
     if(DEP){fdt=dt;if(frameDep(dt))raf=requestAnimationFrame(frame);return;}
-    camX+=VM*dt;dist+=lay.v*dt;
+    camX+=VM*dt;dist+=lay.v*dt;curTX=lay.tx;
     update(false);
     fdt=dt;render();
     /* うえの canvas：でんしゃ・けむり・はなびら */
@@ -2479,7 +2460,7 @@ function scenery(glCv,cv,cars,opt){opt=opt||{};
     _gotoCross:(off)=>{const s=world.segs.find(s=>s.cross!=null&&s.a>camX);if(s){camX=s.cross-off;update(true);}return !!s;},
     _goto:(ty)=>{const s=world.segs.find(s=>s.ty===ty&&s.a>camX);if(s){camX=s.ty==="river"?(s.ra+s.rb)/2:(s.a+s.b)/2;update(true);}return !!s;}};
 }
-return {ok,scenery,THEMES,TYPES,_:{World,GEN,MB,track,genFar}};
+return {ok,scenery,THEMES,TYPES,_:{World,GEN,MB,track,genFar,fgFill,catenary}};
 })();
 </script>
 <script>
